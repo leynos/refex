@@ -135,6 +135,11 @@ diagnosis, not a weaker oracle or parallel compiler processes.
 - [x] (2026-11-29) EP-M2: reconcile the user guide, design, ADR 005, context
   baseline, contents, developer guide, repository layout, changelog, and
   roadmap; compile the user-guide examples as the `GuideSnippets` base module.
+- [x] (2026-11-29) CodeScene delta initially flagged `validateCases`
+  (cyclomatic complexity 41, file health 10.00 to 7.39). Split it into focused
+  predicates and single-purpose validators; the delta then reported no issues
+  and `cs check` reported the file health as 10.00. The matcher suite passed 44
+  tests before and after the split.
 - [x] (2026-11-29) Replay onto the live target `d87461b` (main after PR #25).
   The target renamed ADRs under `docs/adrs/` and adopted the shared
   documentation style guide; the one conflict was the repository-layout table.
@@ -248,7 +253,9 @@ then added the following.
   unsupported kind, a missing title, a malformed expectation or exemption, a
   missing control, or a control that is not accept-kind. The runner calls it at
   module load, so malformed metadata fails setup before any case reports
-  success.
+  success. It is decomposed into focused predicates and single-purpose
+  validators, which keeps the suite-owned support module at a CodeScene health
+  score of 10.00.
 - `classifyBuild` separates a normal success, a normal compiler rejection, and
   an abnormal termination. A signal, a timeout, or a missing exit status fails
   with its status, signal, and complete output before any diagnostic is read.

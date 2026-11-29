@@ -144,6 +144,13 @@ const CASE_KINDS = new Set(["accept", "reject"]);
 // a type expectation, so it deliberately has no accept-kind control.
 const UNCONTROLLED_REJECTS = new Set(["wrong-reason-control"]);
 
+/** True only for a non-null, non-array object. */
+function isPlainObject(value) {
+  if (value === null) return false;
+  if (typeof value !== "object") return false;
+  return !Array.isArray(value);
+}
+
 const isNonemptyString = (value) =>
   typeof value === "string" && value.trim() !== "";
 
@@ -152,6 +159,134 @@ const isPositiveInteger = (value) => Number.isInteger(value) && value > 0;
 /** The fixture-relative path an entry's source occupies. */
 const fileOf = (entry) =>
   isNonemptyString(entry.file) ? entry.file : `cases/${entry.id}.res`;
+
+/** Records one nonempty-string requirement, returning whether it held. */
+function requireString(value, label, problems) {
+  if (isNonemptyString(value)) return true;
+  problems.push(`${label} must be a nonempty string`);
+  return false;
+}
+
+/** Records one positive-integer requirement, returning whether it held. */
+function requirePositiveInteger(value, label, problems) {
+  if (isPositiveInteger(value)) return true;
+  problems.push(`${label} must be a positive integer`);
+  return false;
+}
+
+/** Validates a case's explicit or implicit file and records it. */
+function validateFile(entry, where, files, problems) {
+  if (entry.file !== undefined) {
+    if (!requireString(entry.file, `${where}.file`, problems)) return;
+  }
+  const file = fileOf(entry);
+  if (files.has(file)) {
+    problems.push(`${where}.file duplicates ${file}`);
+    return;
+  }
+  files.add(file);
+}
+
+/** Validates a case's identifier and title, recording the identifier. */
+function validateIdentity(entry, where, seen, problems) {
+  if (requireString(entry.id, `${where}.id`, problems)) {
+    if (seen.ids.has(entry.id)) {
+      problems.push(`${where}.id duplicates ${entry.id}`);
+    }
+    seen.ids.add(entry.id);
+  }
+  requireString(entry.title, `${where}.title`, problems);
+  validateFile(entry, where, seen.files, problems);
+}
+
+/** Validates the nonempty fragments of one rejection expectation. */
+function validateFragments(fragments, where, problems) {
+  if (!Array.isArray(fragments) || fragments.length === 0) {
+    problems.push(`${where}.expect must have nonempty fragments`);
+    return;
+  }
+  if (fragments.every(isNonemptyString)) return;
+  problems.push(`${where}.expect fragment must be a nonempty string`);
+}
+
+/** Validates a rejection's expected file, line, and fragments. */
+function validateExpect(expect, where, problems) {
+  if (!isPlainObject(expect)) {
+    problems.push(`${where}.expect must be an object`);
+    return;
+  }
+  requireString(expect.file, `${where}.expect.file`, problems);
+  requirePositiveInteger(expect.line, `${where}.expect.line`, problems);
+  validateFragments(expect.fragments, where, problems);
+}
+
+/** Validates the shape of one cast-scan exemption. */
+function validateExemption(exemption, where, problems) {
+  if (!isPlainObject(exemption)) {
+    problems.push(`${where}.castScanExemption must be an object`);
+    return;
+  }
+  requireString(exemption.kind, `${where}.castScanExemption.kind`, problems);
+  requirePositiveInteger(
+    exemption.line,
+    `${where}.castScanExemption.line`,
+    problems,
+  );
+  requireString(
+    exemption.reason,
+    `${where}.castScanExemption.reason`,
+    problems,
+  );
+}
+
+/** Validates one entry's shape and records its identity. */
+function validateEntry(entry, index, seen, problems) {
+  const where = `cases[${index}]`;
+  if (!isPlainObject(entry)) {
+    problems.push(`${where} must be an object`);
+    return;
+  }
+  validateIdentity(entry, where, seen, problems);
+  if (!CASE_KINDS.has(entry.kind)) {
+    problems.push(`${where}.kind must be accept or reject`);
+    return;
+  }
+  if (entry.kind === "reject") validateExpect(entry.expect, where, problems);
+  if (entry.castScanExemption !== undefined) {
+    validateExemption(entry.castScanExemption, where, problems);
+  }
+}
+
+/** Validates one control reference, including its required presence. */
+function validateControl(entry, byId, problems) {
+  const where = `case ${entry.id}`;
+  if (entry.control === undefined) {
+    if (entry.kind === "reject" && !UNCONTROLLED_REJECTS.has(entry.id)) {
+      problems.push(`${where} must name an accept-kind control`);
+    }
+    return;
+  }
+  if (!requireString(entry.control, `${where} control`, problems)) return;
+  const control = byId.get(entry.control);
+  if (control === undefined) {
+    problems.push(`${where} references missing case ${entry.control}`);
+    return;
+  }
+  if (control.kind !== "accept") {
+    problems.push(`${where} must reference an accept-kind control`);
+  }
+}
+
+/** Maps one entry to its identifier and itself for control lookup. */
+const indexById = (entry) => [entry.id, entry];
+
+/** Validates every control reference in a case list. */
+function validateControls(cases, problems) {
+  const byId = new Map(cases.filter(isPlainObject).map(indexById));
+  for (const entry of cases) {
+    if (isPlainObject(entry)) validateControl(entry, byId, problems);
+  }
+}
 
 /**
  * Reports every structural problem in the committed fixture metadata.
@@ -166,116 +301,17 @@ const fileOf = (entry) =>
  * every ordinary rejection.
  */
 export function validateCases(metadata) {
-  if (
-    metadata === null ||
-    typeof metadata !== "object" ||
-    Array.isArray(metadata)
-  ) {
-    return ["metadata must be an object"];
-  }
+  if (!isPlainObject(metadata)) return ["metadata must be an object"];
   const { cases } = metadata;
   if (!Array.isArray(cases) || cases.length === 0) {
     return ["cases must be a nonempty array"];
   }
   const problems = [];
-  const ids = new Set();
-  const files = new Set();
+  const seen = { ids: new Set(), files: new Set() };
   for (const [index, entry] of cases.entries()) {
-    const where = `cases[${index}]`;
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      problems.push(`${where} must be an object`);
-      continue;
-    }
-    if (!isNonemptyString(entry.id)) {
-      problems.push(`${where}.id must be a nonempty string`);
-    } else if (ids.has(entry.id)) {
-      problems.push(`${where}.id duplicates ${entry.id}`);
-    } else {
-      ids.add(entry.id);
-    }
-    if (!isNonemptyString(entry.title)) {
-      problems.push(`${where}.title must be a nonempty string`);
-    }
-    if (entry.file !== undefined && !isNonemptyString(entry.file)) {
-      problems.push(`${where}.file must be a nonempty string`);
-    } else {
-      const file = fileOf(entry);
-      if (files.has(file)) {
-        problems.push(`${where}.file duplicates ${file}`);
-      } else {
-        files.add(file);
-      }
-    }
-    if (!CASE_KINDS.has(entry.kind)) {
-      problems.push(`${where}.kind must be accept or reject`);
-      continue;
-    }
-    if (entry.kind === "reject") {
-      const expect = entry.expect;
-      if (expect === null || typeof expect !== "object") {
-        problems.push(`${where}.expect must be an object`);
-      } else {
-        if (!isNonemptyString(expect.file)) {
-          problems.push(`${where}.expect.file must be a nonempty string`);
-        }
-        if (!isPositiveInteger(expect.line)) {
-          problems.push(`${where}.expect.line must be a positive integer`);
-        }
-        if (!Array.isArray(expect.fragments) || expect.fragments.length === 0) {
-          problems.push(`${where}.expect must have nonempty fragments`);
-        } else if (!expect.fragments.every(isNonemptyString)) {
-          problems.push(`${where}.expect fragment must be a nonempty string`);
-        }
-      }
-    }
-    if (entry.castScanExemption !== undefined) {
-      const exemption = entry.castScanExemption;
-      if (exemption === null || typeof exemption !== "object") {
-        problems.push(`${where}.castScanExemption must be an object`);
-      } else {
-        if (!isNonemptyString(exemption.kind)) {
-          problems.push(
-            `${where}.castScanExemption.kind must be a nonempty string`,
-          );
-        }
-        if (!isPositiveInteger(exemption.line)) {
-          problems.push(
-            `${where}.castScanExemption.line must be a positive integer`,
-          );
-        }
-        if (!isNonemptyString(exemption.reason)) {
-          problems.push(
-            `${where}.castScanExemption.reason must be a nonempty string`,
-          );
-        }
-      }
-    }
+    validateEntry(entry, index, seen, problems);
   }
-  const byId = new Map(
-    cases
-      .filter((entry) => entry !== null && typeof entry === "object")
-      .map((entry) => [entry.id, entry]),
-  );
-  for (const entry of cases) {
-    if (entry === null || typeof entry !== "object") continue;
-    const where = `case ${entry.id}`;
-    if (entry.control === undefined) {
-      if (entry.kind === "reject" && !UNCONTROLLED_REJECTS.has(entry.id)) {
-        problems.push(`${where} must name an accept-kind control`);
-      }
-      continue;
-    }
-    if (!isNonemptyString(entry.control)) {
-      problems.push(`${where} control must be a nonempty string`);
-      continue;
-    }
-    const control = byId.get(entry.control);
-    if (control === undefined) {
-      problems.push(`${where} references missing case ${entry.control}`);
-    } else if (control.kind !== "accept") {
-      problems.push(`${where} must reference an accept-kind control`);
-    }
-  }
+  validateControls(cases, problems);
   return problems;
 }
 
