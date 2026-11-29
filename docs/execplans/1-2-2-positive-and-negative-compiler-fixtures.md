@@ -155,6 +155,13 @@ diagnosis, not a weaker oracle or parallel compiler processes.
   either module-load call makes the matching test fail
   (`/tmp/refex-122-fba86778-logs/ablation-runner-{file,validation}-call.out`);
   restored, the inventory suite passes 34 tests.
+- [x] (2026-11-29) Runner-level setup gates at `d97e6c5`: `make all` exited 0
+  in 58 seconds with 264 tests and 0 failures (compiler-fixture suite 42.2
+  seconds), and `make coverage` exited 0 with 72 tests and 100 per cent
+  function and line coverage. Hosted `verify` passed (run 46222575450). Logs:
+  `/tmp/all-runnertest-refex-1-2-2-positive-and-negative-compiler-fixtures-20261129.out`
+  and
+  `/tmp/coverage-runnertest-refex-1-2-2-positive-and-negative-compiler-fixtures-20261129.out`.
 - [x] (2026-11-29) Assessment-repair gates at `499f939`: the exclusive gate
   runner executed `make all` (exit 0 in 128 seconds; 262 tests, 0 failures;
   compiler-fixture suite 84.8 seconds; all seven sub-targets green) and
@@ -268,14 +275,15 @@ alone would accept any single error whose file, line, and fragments matched.
   prove that removing a guard breaks a test.
 - D8 (2026-11-29): record a size-tolerance deviation. The assessed head had 31
   non-ExecPlan files and 841 net lines, and the completed change has 33 files
-  and about 1095 net lines against limits of 30 and 800. The growth is
+  and 1164 net lines against limits of 30 and 800. The growth is
   review-mandated: the hosted pre-merge error required tests for the
-  fail-closed wiring, its warning required fast-check properties, and the
-  completeness assessment required moving the file-inventory check into setup
-  and splitting the matcher suite so every authored file stays below 400 lines.
-  No plan-mandated case, control, diagnostic, or document was dropped, and no
-  public signature, production representation, dependency, accepted ADR, or
-  trust boundary changed; those are the plan's explicit approval triggers.
+  fail-closed wiring, including runner-level setup tests, its warning required
+  fast-check properties, and the completeness assessment required moving the
+  file-inventory check into setup and splitting the matcher suite so every
+  authored file stays below 400 lines. No plan-mandated case, control,
+  diagnostic, or document was dropped, and no public signature, production
+  representation, dependency, accepted ADR, or trust boundary changed; those
+  are the plan's explicit approval triggers.
 
 ## Outcomes & retrospective
 
