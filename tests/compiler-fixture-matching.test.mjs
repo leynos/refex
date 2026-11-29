@@ -7,10 +7,15 @@ error blocks must each reject; a seeded `Obj.magic`, a bare `:>`, and the
 `fx-add-requirement` source without its exemption must each be flagged. The
 captured diagnostics use the real ReScript 12.3.1 text shapes, including ANSI
 colour, so the parser is exercised on what the compiler actually prints.
+
+fast-check properties cover the one-line comparison over generated inputs.
+The inventory, setup, and build-result controls live in
+`compiler-fixture-inventory.test.mjs`.
 */
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import fc from "fast-check";
 import {
   differsByOneLine,
   matchesExpectation,
@@ -287,5 +292,49 @@ describe("differsByOneLine", () => {
         fixture("cases/fx-hold-io.res"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("differsByOneLine properties", () => {
+  const SOURCE_LINE = fc
+    .string({ maxLength: 12 })
+    .map((line) => line.replaceAll("\n", ""));
+
+  test("detects exactly one edited line", () => {
+    fc.assert(
+      fc.property(
+        fc.array(SOURCE_LINE, { minLength: 1, maxLength: 6 }),
+        fc.nat(),
+        (lines, position) => {
+          const index = position % lines.length;
+          const changed = lines.map((line, at) =>
+            at === index ? `${line}x` : line,
+          );
+          const left = `${lines.join("\n")}\n`;
+          const right = `${changed.join("\n")}\n`;
+          return differsByOneLine(left, right) && !differsByOneLine(left, left);
+        },
+      ),
+    );
+  });
+
+  test("rejects two edited lines", () => {
+    fc.assert(
+      fc.property(
+        fc.array(SOURCE_LINE, { minLength: 2, maxLength: 6 }),
+        fc.nat(),
+        (lines, position) => {
+          const first = position % lines.length;
+          const second = (first + 1) % lines.length;
+          const changed = lines.map((line, at) =>
+            at === first || at === second ? `${line}x` : line,
+          );
+          return !differsByOneLine(
+            `${lines.join("\n")}\n`,
+            `${changed.join("\n")}\n`,
+          );
+        },
+      ),
+    );
   });
 });

@@ -4,6 +4,7 @@
     {
       "id": "fx-apply-io",
       "kind": "reject",
+      "title": "given an opaque IO description, when it is called as a function, then the call is rejected",
       "control": "fx-hold-io",
       "expect": {
         "file": "Case.res",
@@ -14,10 +15,15 @@
         ]
       }
     },
-    { "id": "fx-hold-io", "kind": "accept" },
+    {
+      "id": "fx-hold-io",
+      "kind": "accept",
+      "title": "given an opaque IO description, when it is bound rather than called, then compilation succeeds"
+    },
     {
       "id": "fx-apply-fx",
       "kind": "reject",
+      "title": "given an opaque Fx description, when it is called as a function, then the call is rejected",
       "control": "fx-provide-fx",
       "expect": {
         "file": "Case.res",
@@ -28,10 +34,15 @@
         ]
       }
     },
-    { "id": "fx-provide-fx", "kind": "accept" },
+    {
+      "id": "fx-provide-fx",
+      "kind": "accept",
+      "title": "given an opaque Fx description, when it is provided, then compilation succeeds"
+    },
     {
       "id": "fx-forge-fx",
       "kind": "reject",
+      "title": "given a function, when it is annotated as an Fx description, then the annotation is rejected",
       "control": "fx-build-fx",
       "expect": {
         "file": "Case.res",
@@ -42,10 +53,15 @@
         ]
       }
     },
-    { "id": "fx-build-fx", "kind": "accept" },
+    {
+      "id": "fx-build-fx",
+      "kind": "accept",
+      "title": "given a constructor that returns an Fx description, when the module is exported, then compilation succeeds"
+    },
     {
       "id": "fx-forget-requirement",
       "kind": "reject",
+      "title": "given a wider Fx requirement, when it is coerced to a narrower one, then the coercion is rejected",
       "control": "fx-add-requirement",
       "expect": {
         "file": "Case.res",
@@ -59,6 +75,7 @@
     {
       "id": "fx-add-requirement",
       "kind": "accept",
+      "title": "given a narrower Fx requirement, when it is coerced to a wider one, then the variance witness compiles",
       "castScanExemption": {
         "kind": ":>",
         "line": 6,
@@ -68,6 +85,7 @@
     {
       "id": "fx-error-widening",
       "kind": "reject",
+      "title": "given an invariant error parameter, when an error is coerced, then the coercion is rejected",
       "control": "fx-widen-result",
       "expect": {
         "file": "Case.res",
@@ -81,6 +99,7 @@
     {
       "id": "fx-widen-result",
       "kind": "accept",
+      "title": "given a covariant result error, when it is coerced to a wider type, then compilation succeeds",
       "castScanExemption": {
         "kind": ":>",
         "line": 8,
@@ -90,6 +109,7 @@
     {
       "id": "fx-value-export",
       "kind": "reject",
+      "title": "given a value with a free type variable, when it is exported, then the weak type is rejected",
       "control": "fx-function-export",
       "expect": {
         "file": "Case.res",
@@ -97,10 +117,131 @@
         "fragments": ["type variables that cannot be generalized"]
       }
     },
-    { "id": "fx-function-export", "kind": "accept" },
+    {
+      "id": "fx-function-export",
+      "kind": "accept",
+      "title": "given a function with a free type variable, when it is exported, then the type generalizes"
+    },
+    {
+      "id": "requirements-complete",
+      "kind": "accept",
+      "title": "given separately exported services, when a complete environment is provided, then compilation succeeds"
+    },
+    {
+      "id": "requirements-extra",
+      "kind": "accept",
+      "title": "given separately exported services, when an environment with an unrelated capability is provided, then compilation succeeds"
+    },
+    {
+      "id": "requirements-missing-clock",
+      "kind": "reject",
+      "title": "given an environment without the clock capability, when provision is compiled, then the missing clock mismatch is reported",
+      "control": "requirements-clock-control",
+      "expect": {
+        "file": "Case.res",
+        "line": 2,
+        "fragments": [
+          "This has type: {\"log\": Log.service}",
+          "But it's expected to have type:",
+          "The first object is expected to have a field \"clock\" of type Clock.service, but it does not."
+        ]
+      }
+    },
+    {
+      "id": "requirements-clock-control",
+      "kind": "accept",
+      "title": "given an environment with the clock capability, when provision is compiled, then compilation succeeds"
+    },
+    {
+      "id": "requirements-missing-log",
+      "kind": "reject",
+      "title": "given an environment without the log capability, when provision is compiled, then the missing log mismatch is reported",
+      "control": "requirements-log-control",
+      "expect": {
+        "file": "Case.res",
+        "line": 2,
+        "fragments": [
+          "This has type: {\"clock\": Clock.service}",
+          "But it's expected to have type:",
+          "The first object is expected to have a field \"log\" of type Log.service, but it does not."
+        ]
+      }
+    },
+    {
+      "id": "requirements-log-control",
+      "kind": "accept",
+      "title": "given an environment with the log capability, when provision is compiled, then compilation succeeds"
+    },
+    {
+      "id": "requirements-conflicting-clock",
+      "kind": "reject",
+      "title": "given two services at the clock key, when incompatible service types compose, then the composition mismatch is reported",
+      "control": "requirements-compatible-clock",
+      "expect": {
+        "file": "Case.res",
+        "line": 2,
+        "fragments": [
+          "But it's expected to have type:",
+          "Types for field \"clock\" are incompatible:",
+          "Field \"clock\" in the passed object has type ConflictingClock.service, but is expected to have type Clock.service."
+        ]
+      }
+    },
+    {
+      "id": "requirements-compatible-clock",
+      "kind": "accept",
+      "title": "given two accessors for the same clock service, when they compose, then compilation succeeds"
+    },
+    {
+      "id": "requirements-projected",
+      "kind": "accept",
+      "title": "given a named application state, when both required fields are projected, then compilation succeeds"
+    },
+    {
+      "id": "requirements-incomplete-projection",
+      "kind": "reject",
+      "title": "given a named application state, when the projection omits the log field, then the projection mismatch is reported",
+      "control": "requirements-projection-control",
+      "expect": {
+        "file": "Case.res",
+        "line": 4,
+        "fragments": [
+          "This has type: {\"clock\": Clock.service}",
+          "But it's expected to have type:",
+          "The first object is expected to have a field \"log\" of type Log.service, but it does not."
+        ]
+      }
+    },
+    {
+      "id": "requirements-projection-control",
+      "kind": "accept",
+      "title": "given a named application state, when the projection supplies both fields, then compilation succeeds"
+    },
+    {
+      "id": "requirements-unresolved",
+      "kind": "reject",
+      "title": "given an unresolved workflow, when it reaches an IO-only input, then the opaque Fx and IO mismatch is reported",
+      "control": "requirements-resolved",
+      "expect": {
+        "file": "Case.res",
+        "line": 6,
+        "fragments": [
+          "This has type:",
+          "Refex.Fx.t<",
+          "But this function argument is expecting:",
+          "Refex.IO.t<'b, 'c>"
+        ]
+      }
+    },
+    {
+      "id": "requirements-resolved",
+      "kind": "accept",
+      "title": "given a provided workflow, when its IO reaches an IO-only input, then compilation succeeds"
+    },
     {
       "id": "wrong-reason-control",
       "kind": "reject",
+      "title": "given a deliberate syntax fault, when the runner expects a type mismatch, then the syntax error does not satisfy it",
       "file": "cases/wrong-reason-control.res.txt",
       "expect": {
         "file": "Case.res",

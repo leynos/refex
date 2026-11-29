@@ -103,11 +103,11 @@ design.md §§3-4, 10.1.
   - Success: Positive consumers need no application-level cast or backend type;
     execution and environment access remain deferred.
 
-- [ ] 1.2.2. Add positive and negative compiler fixtures for structural
+- [x] 1.2.2. Add positive and negative compiler fixtures for structural
   requirements.
   - Requires 1.2.1.
   - See design.md §§3.2, 10.1.
-  - [ ] Define services in separate implementation/interface files; test
+  - [x] Define services in separate implementation/interface files; test
     missing, conflicting, extra, and projected fields.
   - Success: Failures identify the intended requirement mismatch, not incidental
     syntax; the same runner rejects unresolved requirements.

@@ -77,6 +77,7 @@ test: ## Compile and explicitly execute the ReScript and JavaScript suites
 		./tests/IoLaws.test.res.mjs ./tests/FxLaws.test.res.mjs \
 		./tests/FxAgreement.test.res.mjs ./tests/FxEnvironmentLaws.test.res.mjs \
 		./tests/consumer.test.mjs \
+		./tests/compiler-fixture-inventory.test.mjs \
 		./tests/compiler-fixture-matching.test.mjs ./tests/compiler-fixtures.test.mjs \
 		./tests/dependency-contracts.test.mjs \
 		./tests/documentation-contracts.test.mjs ./tests/generated-gate.test.mjs \

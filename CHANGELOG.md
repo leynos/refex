@@ -9,3 +9,7 @@
   Execution still has no runner.
 - Retire the disposable bootstrap probe; `IO` and `Fx` are the package's public
   modules and archive contents.
+- Prove structural requirements across separately compiled modules with
+  positive and negative compiler fixtures. Complete and extra-field
+  environments compile; missing, conflicting, incomplete-projection, and
+  unresolved cases fail at their documented sites.

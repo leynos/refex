@@ -5,8 +5,15 @@ Owns one temporary consumer project that installs the package's `files`
 allowlist, builds the shared base modules, and compiles every recorded case.
 Negative cases must fail with exactly one diagnostic at the expected file,
 line, and fragments; controls must compile; each control differs from its
-negative by exactly one line. The matcher and cast scan are shared with
-`compiler-fixture-matching.test.mjs` only.
+negative by exactly one line. The matcher, cast scan, inventory validation, and
+build-result classification are shared with `compiler-fixture-matching.test.mjs`
+only.
+
+The inventory is validated at module load, so an empty, duplicated, or
+malformed `cases.json` fails setup before any case can report success. Every
+build result is classified before its output is read: a signalled or
+status-less run is an infrastructure failure reported with its status, signal,
+and complete output, never a satisfied rejection.
 
 Diagnostics are ReScript 12.3.1-specific, so the runner fails closed on any
 other compiler version. The suite logs its wall clock; its 120-second planning
@@ -31,8 +38,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   differsByOneLine,
+  evaluateCaseBuild,
   matchesExpectation,
   parseDiagnostics,
+  requireMatchingFiles,
+  requireValidCases,
   scanForCasts,
 } from "./support/compiler-fixture-matching.mjs";
 
@@ -40,10 +50,16 @@ const root = process.cwd();
 const fixtureRoot = join(root, "tests/fixtures/compiler/fx-surface");
 const baseDir = join(fixtureRoot, "base");
 const casesDir = join(fixtureRoot, "cases");
-const metadata = JSON.parse(
-  readFileSync(join(fixtureRoot, "cases.json"), "utf8"),
+const metadata = requireValidCases(
+  JSON.parse(readFileSync(join(fixtureRoot, "cases.json"), "utf8")),
 );
 const cases = metadata.cases;
+requireMatchingFiles(
+  cases,
+  readdirSync(casesDir)
+    .filter((name) => name.endsWith(".res") || name.endsWith(".res.txt"))
+    .map((name) => `cases/${name}`),
+);
 const started = performance.now();
 
 // The fixture-relative path a case's source occupies in cases.json.
@@ -138,7 +154,10 @@ function linkToolchain() {
   );
 }
 
-/** Builds the fixture consumer and returns its status and combined output. */
+/**
+ * Builds the fixture consumer and returns its exit status, signal, and
+ * combined output.
+ */
 function build() {
   // A synchronous spawn blocks the event loop, so the per-case test timeout
   // cannot interrupt it; bound the process itself instead.
@@ -147,21 +166,23 @@ function build() {
     { cwd: project, timeout: 60_000 },
   );
   return {
-    status: result.exitCode,
+    exitCode: result.exitCode,
+    signalCode: result.signalCode ?? null,
     output: `${result.stdout.toString()}${result.stderr.toString()}`,
   };
 }
 
 /**
- * Throws when a build result is not successful, naming the fixture.
+ * Throws when a build result is not a normal success, naming the fixture.
  *
- * The combined output is included so a compiler failure is diagnosable from
- * the test log.
+ * `evaluateCaseBuild` throws with the status, signal, and complete output for
+ * an abnormal termination, so a timed-out or signalled run is never read as a
+ * build failure. The combined output is included so an ordinary compiler
+ * failure is diagnosable from the test log.
  */
 function requireBuilt(result, label) {
-  if (result.status !== 0) {
-    throw new Error(`${label} did not build:\n${result.output}`);
-  }
+  if (evaluateCaseBuild(result, null) === "accepted") return;
+  throw new Error(`${label} did not build:\n${result.output}`);
 }
 
 let manifest = [];
@@ -210,7 +231,7 @@ describe("compiler fixtures", () => {
   }, 60_000);
 
   for (const entry of cases) {
-    test(`case ${entry.id} is ${entry.kind}`, () => {
+    test(`case ${entry.id}: ${entry.title}`, () => {
       const source = readFileSync(sourcePath(entry), "utf8");
       if (entry.control) {
         const control = cases.find(
@@ -225,9 +246,15 @@ describe("compiler fixtures", () => {
       try {
         writeFileSync(target, source);
         const result = build();
+        const evaluation = evaluateCaseBuild(result, entry.expect);
         if (entry.id === "wrong-reason-control") {
-          if (result.status === 0) {
+          if (evaluation === "accepted") {
             throw new Error("the wrong-reason control compiled");
+          }
+          if (evaluation === "rejected") {
+            throw new Error(
+              "the wrong-reason control satisfied the expectation",
+            );
           }
           const diagnostics = parseDiagnostics(result.output);
           // The control must fail because of its syntax, not some other way
@@ -242,12 +269,10 @@ describe("compiler fixtures", () => {
           return;
         }
         if (entry.kind === "reject") {
-          if (result.status === 0) {
+          if (evaluation === "accepted") {
             throw new Error(`expected ${entry.id} to fail`);
           }
-          if (
-            !matchesExpectation(parseDiagnostics(result.output), entry.expect)
-          ) {
+          if (evaluation !== "rejected") {
             throw new Error(
               `unexpected diagnostics for ${entry.id}:\n${result.output}`,
             );
@@ -288,14 +313,5 @@ describe("compiler fixtures", () => {
       expect(findings.filter(isDeclared)).toHaveLength(1);
       expect(findings.filter((finding) => !isDeclared(finding))).toEqual([]);
     }
-  });
-
-  test("cases.json covers exactly the fixture files", () => {
-    const listed = cases.map(caseFile).sort();
-    const actual = readdirSync(casesDir)
-      .filter((name) => name.endsWith(".res") || name.endsWith(".res.txt"))
-      .map((name) => `cases/${name}`)
-      .sort();
-    expect(listed).toEqual(actual);
   });
 });
