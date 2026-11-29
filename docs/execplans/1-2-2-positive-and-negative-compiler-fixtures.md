@@ -1,6 +1,7 @@
 # Prove structural requirements across compiler interfaces
 
-Status: DRAFT — awaiting explicit approval before implementation.
+Status: APPROVED — implementation authorized on 29 November 2026 via the
+`/goal` directive. The planning candidate was published as draft PR #19.
 
 This ExecPlan is a living document for roadmap task **1.2.2**. Keep its
 constraints, tolerances, risks, progress, discoveries, decisions, outcomes,
@@ -91,9 +92,33 @@ diagnosis, not a weaker oracle or parallel compiler processes.
   interface, diagnostic, logging, and delivery findings.
 - [x] (2026-11-09) Format and validate the planning candidate: `make all`
   passed with pinned Bun 1.4.2; 197 tests passed, none failed.
-- [ ] Commit and publish the validated plan as a draft PR (delivery metadata
-  is recorded in the PR; implementation still requires explicit approval).
-- [ ] Obtain explicit approval of this plan.
+- [x] (2026-11-09) Commit and publish the validated plan as a draft PR; PR #19
+  is the planning delivery and remains the implementation PR.
+- [x] (2026-11-29) Obtain explicit approval of this plan; implementation
+  authorized through the `/goal` directive.
+- [x] (2026-11-29) Bounded feasibility check in a disposable consumer
+  (`/tmp/refex-122-probe.sh`, logs `/tmp/refex-122-scratch-*.out`). A complete
+  environment built; missing-clock, missing-log, conflicting-clock,
+  incomplete-projection, and unresolved-`Fx` cases each failed with exactly one
+  diagnostic at the intended site; every positive control built. See "Surprises
+  & discoveries" for the captured sites and the one-line-control layout
+  constraint.
+- [x] (2026-11-29) EP-M1 implementation: added the `ConflictingClock` and
+  `StructuralProjection` base module pairs, thirteen `requirements-*` cases
+  with titled metadata, inventory validation, build-result classification, and
+  focused matcher controls. Red was captured for the missing exports
+  (`/tmp/refex-122-fba86778-logs/red-matching.out`); the focused suites then
+  passed 76 tests in 174.8 seconds
+  (`/tmp/refex-122-fba86778-logs/fixtures-first.out`). The overrun against the
+  120-second advisory budget is host contention: load average was 24 on 24
+  cores with other agents' Rust builds running, and the same suite took 19.2
+  seconds for 16 builds during planning. No oracle was weakened and no compiler
+  process runs in parallel.
+- [x] (2026-11-29) Ablations against the captured diagnostics
+  (`/tmp/refex-122-fba86778-logs/ablations.out`): the baseline matches, while a
+  syntax fault, a missing dependency, a wrong key, a wrong site, and an absent
+  fragment each fail to satisfy the missing-clock expectation. Raw build logs
+  are `/tmp/refex-122-scratch-{syntax,missing-dependency,missing-clock}.out`.
 - [ ] EP-M1: establish structural cases and strengthen their failure oracle.
 - [ ] EP-M2: reconcile consumer guidance and record completion evidence.
 
@@ -119,6 +144,27 @@ The remote branch was absent when inspected with SSH on 2026-11-09. This is not
 a blocker: establish its upstream after the first push. GitHub API and SSH
 identity checks both identified `leynos`.
 
+On 2026-11-29 the feasibility probes captured these pinned diagnostics in
+`Case.res` (the consumer always writes the case as `src/Case.res`):
+
+| Case                                 | Line | Stable fragments                                                                                                                                                                                    |
+| ------------------------------------ | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `requirements-missing-clock`         | 2    | `This has type: {"log": Log.service}`; `But it's expected to have type:`; `The first object is expected to have a field "clock" of type Clock.service, but it does not.`                            |
+| `requirements-missing-log`           | 2    | `This has type: {"clock": Clock.service}`; `But it's expected to have type:`; `The first object is expected to have a field "log" of type Log.service, but it does not.`                            |
+| `requirements-conflicting-clock`     | 2    | `But it's expected to have type:`; `Types for field "clock" are incompatible:`; `Field "clock" in the passed object has type ConflictingClock.service, but is expected to have type Clock.service.` |
+| `requirements-incomplete-projection` | 4    | `This has type: {"clock": Clock.service}`; `But it's expected to have type:`; `The first object is expected to have a field "log" of type Log.service, but it does not.`                            |
+| `requirements-unresolved`            | 6    | `This has type:`; `Refex.Fx.t<`; `But this function argument is expecting:`; `Refex.IO.t<'b, 'c>`                                                                                                   |
+
+The formatter normalizes a call that fits its width onto one line, so a pair
+that inserts or removes an object field changes the line count and fails the
+suite's one-line-control comparison. The missing-field and
+incomplete-projection pairs therefore keep the same number of lines and differ
+in one line: the negative carries a self-documenting comment
+(`// The clock capability is deliberately absent.`) where its control supplies
+the capability. The unresolved pair differs only in the `let pipeline = ...`
+line that applies `Refex.Fx.provide`. All pairs are formatter-stable under the
+pinned `rescript format`.
+
 ## Decision log
 
 - D1 (2026-11-09): extend `fx-surface/cases.json` and its existing runner.
@@ -133,6 +179,17 @@ identity checks both identified `leynos`.
   and negative cases; preserve the absence of a production runner.
 - D4 (2026-11-09): keep explicit projection as a capability adaptation, not a
   compatibility shim. No aliases, deprecated facades, or dual APIs are needed.
+- D5 (2026-11-29): put `validateCases` and `classifyBuild` in the existing
+  suite-owned `tests/support/compiler-fixture-matching.mjs`. Both are pure and
+  are exercised by the matcher suite; keeping them there preserves the
+  documented two-caller boundary instead of creating a second support module.
+  Every entry gains a Given/When/Then `title`, which the runner uses as its Bun
+  test name, and the title is validated as nonempty inventory.
+- D6 (2026-11-29): the missing-capability and incomplete-projection pairs use a
+  self-documenting comment line in place of the supplied capability. Inserting
+  or removing an object field changes the line count, and the one-line-control
+  comparison requires equal line counts; a comment placeholder keeps the
+  negative a true omission while differing from its control on exactly one line.
 
 ## Outcomes & retrospective
 

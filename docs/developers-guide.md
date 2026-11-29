@@ -215,21 +215,41 @@ left four constructors below the 30 per cent presence threshold.
 `tests/compiler-fixtures.test.mjs` builds a temporary consumer that installs
 exactly the package's `files` allowlist into `node_modules/refex/`, symlinks
 the pinned toolchain, and compiles `tests/fixtures/compiler/fx-surface/base/`.
-The base's nine modules exercise multi-module accumulation, projection,
-injection, and opacity. The fixture project lives under `os.tmpdir()` and
-`afterAll` removes it; it is never packaged.
-`tests/support/compiler-fixture-matching.mjs` holds the matcher, the cast scan,
-and the one-line comparison, and its only permitted callers are the runner and
+The base's eleven modules exercise multi-module accumulation, projection,
+injection, and opacity. `ConflictingClock` publishes a deliberately
+incompatible service at the `"clock"` key, and `StructuralProjection` projects
+a named application-state record onto the workflow's capability object. The
+fixture project lives under `os.tmpdir()` and `afterAll` removes it; it is
+never packaged. `tests/support/compiler-fixture-matching.mjs` holds the
+matcher, the cast scan, the one-line comparison, the inventory validation, and
+the build-result classification; its only permitted callers are the runner and
 `compiler-fixture-matching.test.mjs`. It is not a generic test framework.
 
 A case is one file under `cases/`, named `<id>.res`, with one entry in
-`cases.json`. Keep each source formatter-stable, so `rescript format` leaves it
-unchanged, build it as `src/Case.res`, and record the diagnostic's file, first
-line, and stable fragments. Match stable message fragments after collapsing
-whitespace, never a whole message or a mangled module name. Every negative case
-needs a positive control that differs by exactly one line; a syntax-broken case
-is stored as `<id>.res.txt` and is excluded from `rescript format`. The runner
-asserts that the id/file set in `cases.json` equals the files under `cases/`.
+`cases.json`. Each entry carries a Given/When/Then `title`, which becomes its
+Bun test name. Keep each source formatter-stable, so `rescript format` leaves
+it unchanged, build it as `src/Case.res`, and record the diagnostic's file,
+first line, and stable fragments. Match stable message fragments after
+collapsing whitespace, never a whole message or a mangled module name. Every
+ordinary negative case names an accept-kind control that differs by exactly one
+line; only `wrong-reason-control` is exempt. A syntax-broken case is stored as
+`<id>.res.txt` and is excluded from `rescript format`. The runner validates the
+inventory at module load: an empty case list, a duplicate identifier or file,
+an unsupported kind, a missing title, a malformed expectation or exemption, a
+missing control, or a control that is not an accept-kind case fails setup
+before a case can report success. It also asserts that the id/file set in
+`cases.json` equals the files under `cases/`.
+
+Every build result is classified before its output is read. A normal exit with
+status 0 is a success, and a normal positive status is a rejection whose
+diagnostics must match exactly one expected error. A signal, a missing status,
+or any other abnormal termination fails with its status, signal, and complete
+output, because such a run may print text that resembles a rejection. The
+`requirements-*` cases cover complete, extra-field, missing-capability,
+conflicting-service, projected, and unresolved-`Fx` environments through the
+separately exported `Clock`, `Log`, `Workflow`, `ConflictingClock`, and
+`StructuralProjection` modules. `make coverage` excludes them deliberately:
+they are compile-time evidence, not generated-JavaScript behaviour.
 
 Accepted sources are the only place the runner scans for casts. The scan is
 deliberately syntactic and reports `Obj.magic`, `:>`, `%identity`, `%raw`, and

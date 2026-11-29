@@ -12,10 +12,12 @@ colour, so the parser is exercised on what the compiler actually prints.
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  classifyBuild,
   differsByOneLine,
   matchesExpectation,
   parseDiagnostics,
   scanForCasts,
+  validateCases,
 } from "./support/compiler-fixture-matching.mjs";
 
 const ESC = "\u001b";
@@ -287,5 +289,167 @@ describe("differsByOneLine", () => {
         fixture("cases/fx-hold-io.res"),
       ),
     ).toBe(true);
+  });
+});
+
+/** A minimal well-formed inventory that individual tests mutate. */
+const controlledPair = () => ({
+  cases: [
+    {
+      id: "reject-a",
+      kind: "reject",
+      title: "given a mismatch, when it compiles, then it is rejected",
+      control: "accept-a",
+      expect: { file: "Case.res", line: 2, fragments: ["This has type:"] },
+    },
+    {
+      id: "accept-a",
+      kind: "accept",
+      title: "given a match, when it compiles, then it succeeds",
+    },
+  ],
+});
+
+/** Joins the problems so a test can assert on the violated rule. */
+const problemsOf = (metadata) => validateCases(metadata).join("; ");
+
+describe("validateCases", () => {
+  test("accepts the committed metadata", () => {
+    expect(validateCases(JSON.parse(fixture("cases.json")))).toEqual([]);
+  });
+
+  test("accepts a minimal controlled pair", () => {
+    expect(validateCases(controlledPair())).toEqual([]);
+  });
+
+  test("rejects metadata that is not an object", () => {
+    expect(problemsOf(null)).toContain("metadata must be an object");
+    expect(problemsOf([])).toContain("metadata must be an object");
+  });
+
+  test("rejects an empty or missing case list", () => {
+    expect(problemsOf({ cases: [] })).toContain("nonempty array");
+    expect(problemsOf({})).toContain("nonempty array");
+  });
+
+  test("rejects a duplicate identifier", () => {
+    const metadata = controlledPair();
+    metadata.cases.push({
+      id: "accept-a",
+      kind: "accept",
+      title: "given a duplicate, when it is listed, then it is rejected",
+    });
+    expect(problemsOf(metadata)).toContain("duplicates accept-a");
+  });
+
+  test("rejects a duplicate file", () => {
+    const metadata = controlledPair();
+    metadata.cases.push({
+      id: "accept-b",
+      kind: "accept",
+      title: "given a shared file, when it is listed, then it is rejected",
+      file: "cases/reject-a.res",
+    });
+    expect(problemsOf(metadata)).toContain("duplicates cases/reject-a.res");
+  });
+
+  test("rejects a case without a title", () => {
+    const metadata = controlledPair();
+    delete metadata.cases[1].title;
+    expect(problemsOf(metadata)).toContain("title must be a nonempty string");
+  });
+
+  test("rejects an unsupported kind", () => {
+    const metadata = controlledPair();
+    metadata.cases[1].kind = "warning";
+    expect(problemsOf(metadata)).toContain("kind must be accept or reject");
+  });
+
+  test("rejects a rejection that names no control", () => {
+    const metadata = controlledPair();
+    delete metadata.cases[0].control;
+    expect(problemsOf(metadata)).toContain("must name an accept-kind control");
+  });
+
+  test("allows the named wrong-reason control to name no control", () => {
+    const metadata = controlledPair();
+    metadata.cases[0].id = "wrong-reason-control";
+    delete metadata.cases[0].control;
+    expect(validateCases(metadata)).toEqual([]);
+  });
+
+  test("rejects a control that names a missing case", () => {
+    const metadata = controlledPair();
+    metadata.cases[0].control = "absent";
+    expect(problemsOf(metadata)).toContain("references missing case absent");
+  });
+
+  test("rejects a control that is not an accept case", () => {
+    const metadata = controlledPair();
+    metadata.cases[0].control = "reject-b";
+    metadata.cases.push({
+      id: "reject-b",
+      kind: "reject",
+      title: "given a second mismatch, when it compiles, then it is rejected",
+      control: "accept-a",
+      expect: { file: "Case.res", line: 3, fragments: ["expected"] },
+    });
+    expect(problemsOf(metadata)).toContain("must reference an accept-kind");
+  });
+
+  test("rejects a rejection with no expected fragments", () => {
+    const metadata = controlledPair();
+    metadata.cases[0].expect.fragments = [];
+    expect(problemsOf(metadata)).toContain("nonempty fragments");
+  });
+
+  test("rejects an empty expected fragment", () => {
+    const metadata = controlledPair();
+    metadata.cases[0].expect.fragments = ["  "];
+    expect(problemsOf(metadata)).toContain("fragment must be a nonempty");
+  });
+
+  test("rejects a malformed expectation location", () => {
+    const metadata = controlledPair();
+    metadata.cases[0].expect.file = "";
+    metadata.cases[0].expect.line = 0;
+    const problems = problemsOf(metadata);
+    expect(problems).toContain("expect.file must be a nonempty string");
+    expect(problems).toContain("expect.line must be a positive integer");
+  });
+
+  test("rejects a malformed cast-scan exemption", () => {
+    const metadata = controlledPair();
+    metadata.cases[1].castScanExemption = { kind: "", line: 0, reason: "" };
+    const problems = problemsOf(metadata);
+    expect(problems).toContain("castScanExemption.kind must be a nonempty");
+    expect(problems).toContain("castScanExemption.line must be a positive");
+    expect(problems).toContain("castScanExemption.reason must be a nonempty");
+  });
+});
+
+describe("classifyBuild", () => {
+  test("classifies a normal successful compiler run", () => {
+    expect(classifyBuild({ exitCode: 0, signalCode: null })).toEqual({
+      outcome: "ok",
+    });
+  });
+
+  test("classifies a normal failed compiler run", () => {
+    expect(classifyBuild({ exitCode: 1, signalCode: null })).toEqual({
+      outcome: "failed",
+    });
+  });
+
+  test("classifies a signalled run as abnormal", () => {
+    const classified = classifyBuild({ exitCode: null, signalCode: "SIGKILL" });
+    expect(classified.outcome).toBe("abnormal");
+    expect(classified.reason).toContain("SIGKILL");
+  });
+
+  test("classifies a missing exit status as abnormal", () => {
+    expect(classifyBuild({ exitCode: null, signalCode: null }).outcome).toBe(
+      "abnormal",
+    );
   });
 });

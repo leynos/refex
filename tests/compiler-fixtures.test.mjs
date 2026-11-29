@@ -5,8 +5,15 @@ Owns one temporary consumer project that installs the package's `files`
 allowlist, builds the shared base modules, and compiles every recorded case.
 Negative cases must fail with exactly one diagnostic at the expected file,
 line, and fragments; controls must compile; each control differs from its
-negative by exactly one line. The matcher and cast scan are shared with
-`compiler-fixture-matching.test.mjs` only.
+negative by exactly one line. The matcher, cast scan, inventory validation, and
+build-result classification are shared with `compiler-fixture-matching.test.mjs`
+only.
+
+The inventory is validated at module load, so an empty, duplicated, or
+malformed `cases.json` fails setup before any case can report success. Every
+build result is classified before its output is read: a signalled or
+status-less run is an infrastructure failure reported with its status, signal,
+and complete output, never a satisfied rejection.
 
 Diagnostics are ReScript 12.3.1-specific, so the runner fails closed on any
 other compiler version. The suite logs its wall clock; its 120-second planning
@@ -30,10 +37,12 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
+  classifyBuild,
   differsByOneLine,
   matchesExpectation,
   parseDiagnostics,
   scanForCasts,
+  validateCases,
 } from "./support/compiler-fixture-matching.mjs";
 
 const root = process.cwd();
@@ -43,6 +52,10 @@ const casesDir = join(fixtureRoot, "cases");
 const metadata = JSON.parse(
   readFileSync(join(fixtureRoot, "cases.json"), "utf8"),
 );
+const metadataProblems = validateCases(metadata);
+if (metadataProblems.length > 0) {
+  throw new Error(`cases.json is malformed:\n${metadataProblems.join("\n")}`);
+}
 const cases = metadata.cases;
 const started = performance.now();
 
@@ -138,7 +151,10 @@ function linkToolchain() {
   );
 }
 
-/** Builds the fixture consumer and returns its status and combined output. */
+/**
+ * Builds the fixture consumer and returns its exit status, signal, and
+ * combined output.
+ */
 function build() {
   // A synchronous spawn blocks the event loop, so the per-case test timeout
   // cannot interrupt it; bound the process itself instead.
@@ -147,9 +163,27 @@ function build() {
     { cwd: project, timeout: 60_000 },
   );
   return {
-    status: result.exitCode,
+    exitCode: result.exitCode,
+    signalCode: result.signalCode ?? null,
     output: `${result.stdout.toString()}${result.stderr.toString()}`,
   };
+}
+
+/**
+ * Classifies a build result and throws with its status, signal, and complete
+ * output when it ended abnormally.
+ *
+ * A timed-out, signalled, or status-less run may print text that resembles the
+ * expected diagnostic, so it fails here before any caller interprets it.
+ */
+function requireNormalExit(result, label) {
+  const classification = classifyBuild(result);
+  if (classification.outcome !== "abnormal") return classification;
+  throw new Error(
+    `${label} ended abnormally (${classification.reason}, exit ` +
+      `${String(result.exitCode)}, signal ${String(result.signalCode)}):\n` +
+      result.output,
+  );
 }
 
 /**
@@ -159,7 +193,8 @@ function build() {
  * the test log.
  */
 function requireBuilt(result, label) {
-  if (result.status !== 0) {
+  const classification = requireNormalExit(result, label);
+  if (classification.outcome !== "ok") {
     throw new Error(`${label} did not build:\n${result.output}`);
   }
 }
@@ -210,7 +245,7 @@ describe("compiler fixtures", () => {
   }, 60_000);
 
   for (const entry of cases) {
-    test(`case ${entry.id} is ${entry.kind}`, () => {
+    test(`case ${entry.id}: ${entry.title}`, () => {
       const source = readFileSync(sourcePath(entry), "utf8");
       if (entry.control) {
         const control = cases.find(
@@ -225,8 +260,9 @@ describe("compiler fixtures", () => {
       try {
         writeFileSync(target, source);
         const result = build();
+        const classification = requireNormalExit(result, `case ${entry.id}`);
         if (entry.id === "wrong-reason-control") {
-          if (result.status === 0) {
+          if (classification.outcome === "ok") {
             throw new Error("the wrong-reason control compiled");
           }
           const diagnostics = parseDiagnostics(result.output);
@@ -242,7 +278,7 @@ describe("compiler fixtures", () => {
           return;
         }
         if (entry.kind === "reject") {
-          if (result.status === 0) {
+          if (classification.outcome === "ok") {
             throw new Error(`expected ${entry.id} to fail`);
           }
           if (
