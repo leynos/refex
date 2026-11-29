@@ -3,12 +3,11 @@
 
 Owns the translation of ReScript 12.3.1 build output into diagnostics, the
 exact match a negative fixture must satisfy, the syntactic cast scan for
-accepted sources, the one-line-control comparison, the inventory validation
-that must pass before any case is compiled, the evaluation of one case build
-against its recorded expectation, and the classification of a build result
-before its diagnostics are read. Permitted callers are exactly
-`tests/compiler-fixtures.test.mjs` and
-`tests/compiler-fixture-matching.test.mjs`. This is not a generic test
+accepted sources, the one-line-control comparison, inventory validation, the
+evaluation of one case build against its recorded expectation, and build-result
+classification. Permitted callers are exactly
+`tests/compiler-fixtures.test.mjs`, `tests/compiler-fixture-matching.test.mjs`,
+and `tests/compiler-fixture-inventory.test.mjs`. This is not a generic test
 framework: it registers no plugin, discovers no files, and runs no build. See
 `docs/developers-guide.md`, "Compiler fixtures", before extracting anything
 here.
@@ -320,9 +319,8 @@ export function validateCases(metadata) {
  * Returns a well-formed inventory and throws for a malformed one.
  *
  * The runner calls this at module load, so a malformed inventory fails setup
- * before any case compiles or reports success. Keeping the throw here, rather
- * than at the call site, lets the matcher suite prove that the fail-closed
- * wiring itself works.
+ * before any case compiles or reports success. Keeping the throw here lets the
+ * inventory suite prove that the fail-closed wiring itself works.
  */
 export function requireValidCases(metadata) {
   const problems = validateCases(metadata);
@@ -331,15 +329,33 @@ export function requireValidCases(metadata) {
 }
 
 /**
+ * Throws unless the inventory lists exactly the files present.
+ *
+ * The runner calls this at module load, so an unlisted or missing fixture
+ * fails setup before any case compiles or reports success.
+ */
+export function requireMatchingFiles(cases, present) {
+  const listed = cases.map(fileOf).sort();
+  const actual = [...present].sort();
+  const sameLength = listed.length === actual.length;
+  const sameFiles = listed.every((file, index) => file === actual[index]);
+  if (sameLength && sameFiles) return;
+  throw new Error(
+    "cases.json and the cases directory disagree:\n" +
+      `listed: ${listed.join(", ")}\n` +
+      `present: ${actual.join(", ")}`,
+  );
+}
+
+/**
  * Evaluates one case build against its recorded expectation.
  *
- * Returns `accepted` for a normal successful build, `rejected` for a normal
- * failure whose output matches `expect`, and `unexpected` for a normal failure
- * that does not match, or for any failure when no expectation applies. Throws
- * for an abnormal termination: a signalled, timed-out, or status-less run may
- * print text that resembles the expected diagnostic and must never satisfy a
- * rejection. The runner reports this throw with the status, signal, and
- * complete output.
+ * Returns `accepted` for a normal success, `rejected` for a normal failure
+ * whose output matches `expect`, and `unexpected` for a normal failure that
+ * does not match, or for any failure when no expectation applies. Throws for
+ * an abnormal termination: a signalled, timed-out, or status-less run may
+ * print text resembling the expected diagnostic and must never satisfy a
+ * rejection. The runner reports its status, signal, and complete output.
  */
 export function evaluateCaseBuild(result, expect) {
   const classification = classifyBuild(result);

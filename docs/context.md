@@ -14,13 +14,14 @@ The implementation baseline is roadmap tasks 1.2.1 and 1.2.2 on the
 disposable bootstrap probe has been retired. Task 1.2.2 adds committed compiler
 fixtures for the structural requirement boundary: complete and extra-field
 environments compile through separately exported services, while missing,
-conflicting, projected, and unresolved cases fail at their documented sites.
-Those fixtures are compile-time evidence and do not establish runtime ownership.
-[Package metadata](../package.json), the [`Fx` interface](../src/Fx.resi), and
-the [user guide](users-guide.md) describe the implemented state. Earlier
-inspected baselines, including `aa3c0f71816b84da95765616589f38a075b2f26c` and
-draft PR #7 at `569f1b0f1d3d93983df71dd0f00951dbd4e8230a`, remain provenance
-for the bootstrap record rather than descriptions of the current surface.
+conflicting, incomplete-projection, and unresolved cases fail at their
+documented sites. Those fixtures are compile-time evidence and do not establish
+runtime ownership. [Package metadata](../package.json), the
+[`Fx` interface](../src/Fx.resi), and the [user guide](users-guide.md) describe
+the implemented state. Earlier inspected baselines, including
+`aa3c0f71816b84da95765616589f38a075b2f26c` and draft PR #7 at
+`569f1b0f1d3d93983df71dd0f00951dbd4e8230a`, remain provenance for the bootstrap
+record rather than descriptions of the current surface.
 
 Use these evidence labels:
 

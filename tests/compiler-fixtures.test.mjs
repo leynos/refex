@@ -41,6 +41,7 @@ import {
   evaluateCaseBuild,
   matchesExpectation,
   parseDiagnostics,
+  requireMatchingFiles,
   requireValidCases,
   scanForCasts,
 } from "./support/compiler-fixture-matching.mjs";
@@ -53,6 +54,12 @@ const metadata = requireValidCases(
   JSON.parse(readFileSync(join(fixtureRoot, "cases.json"), "utf8")),
 );
 const cases = metadata.cases;
+requireMatchingFiles(
+  cases,
+  readdirSync(casesDir)
+    .filter((name) => name.endsWith(".res") || name.endsWith(".res.txt"))
+    .map((name) => `cases/${name}`),
+);
 const started = performance.now();
 
 // The fixture-relative path a case's source occupies in cases.json.
@@ -306,14 +313,5 @@ describe("compiler fixtures", () => {
       expect(findings.filter(isDeclared)).toHaveLength(1);
       expect(findings.filter((finding) => !isDeclared(finding))).toEqual([]);
     }
-  });
-
-  test("cases.json covers exactly the fixture files", () => {
-    const listed = cases.map(caseFile).sort();
-    const actual = readdirSync(casesDir)
-      .filter((name) => name.endsWith(".res") || name.endsWith(".res.txt"))
-      .map((name) => `cases/${name}`)
-      .sort();
-    expect(listed).toEqual(actual);
   });
 });

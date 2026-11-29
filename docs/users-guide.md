@@ -228,7 +228,7 @@ let run = () =>
 A consumer then provides the larger state:
 
 ```rescript
-let projected: Refex.IO.t<int, AppError.t> =
+let structuralProjected: Refex.IO.t<int, AppError.t> =
   StructuralProjection.run()->Refex.Fx.provide({
     clock: {Clock.now: () => 42},
     log: {Log.write: _ => ()},
@@ -236,10 +236,11 @@ let projected: Refex.IO.t<int, AppError.t> =
   })
 ```
 
-These calls are compiled as `base/GuideSnippets.res` and
-`base/StructuralProjection.res` in the compiler-fixture suite, and the named
-rejections are recorded cases in the same suite. The evidence is compile-time
-only: none of these examples runs a description.
+These calls are compiled as `base/Main.res` (`exact`, `wider`, and
+`structuralProjected`) and `base/StructuralProjection.res` in the
+compiler-fixture suite, and the named rejections are recorded cases in the same
+suite. The evidence is compile-time only: none of these examples runs a
+description.
 
 ## Generated output
 

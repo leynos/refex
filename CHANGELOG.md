@@ -11,5 +11,5 @@
   modules and archive contents.
 - Prove structural requirements across separately compiled modules with
   positive and negative compiler fixtures. Complete and extra-field
-  environments compile; missing, conflicting, projected, and unresolved cases
-  fail at their documented sites.
+  environments compile; missing, conflicting, incomplete-projection, and
+  unresolved cases fail at their documented sites.
