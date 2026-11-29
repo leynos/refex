@@ -273,6 +273,17 @@ alone would accept any single error whose file, line, and fragments matched.
   the properties supplement rather than replace the fixture matrix. The
   fail-closed throws move into exported functions so the inventory suite can
   prove that removing a guard breaks a test.
+- D9 (2026-11-29): treat the shared tested-example loader as prerequisite
+  repository work, not part of this task. The accepted documentation style
+  guide requires a stable marker before every user-facing fence and a shared
+  loader that exercises the published text. No such marker, loader, or test
+  exists in the repository; the guide rule arrived on the target after this
+  plan was approved; and this plan forbids a generic validation framework. The
+  examples added here are compiled through `Main.res` and
+  `StructuralProjection.res` as the plan requires. Adopting the loader across
+  the whole guide, including its existing bash, JavaScript, and ReScript
+  fences, is a separate prerequisite change. This plan records the gap rather
+  than adding that framework here.
 - D8 (2026-11-29): record a size-tolerance deviation. The assessed head had 31
   non-ExecPlan files and 841 net lines, and the completed change has 33 files
   and 1164 net lines against limits of 30 and 800. The growth is
@@ -657,7 +668,8 @@ Focused implementation commands, after approval:
 ```bash
 set -euo pipefail
 make build 2>&1 | tee "$REFEX_LOG_DIR/build.out"
-bun test ./tests/compiler-fixture-matching.test.mjs \
+bun test ./tests/compiler-fixture-inventory.test.mjs \
+  ./tests/compiler-fixture-matching.test.mjs \
   ./tests/compiler-fixtures.test.mjs 2>&1 | tee "$REFEX_LOG_DIR/fixtures.out"
 ```
 
