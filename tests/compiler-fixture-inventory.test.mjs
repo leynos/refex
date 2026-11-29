@@ -6,12 +6,23 @@ whether a run may proceed: the inventory is nonempty, unique, and well formed,
 lists exactly the files present, and throws before any case compiles when it
 does not. It also proves that a build result is classified and evaluated
 before its output is read, so a signalled or status-less run whose output
-matches still cannot satisfy a rejection. fast-check properties cover the
-total partition of generated results.
+matches still cannot satisfy a rejection. The runner itself is exercised in a
+disposable copy for a malformed inventory and an unlisted fixture, which
+proves the module-load ordering rather than only the helpers. fast-check
+properties cover the total partition of generated results.
 */
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import fc from "fast-check";
 import {
   classifyBuild,
@@ -22,6 +33,30 @@ import {
 } from "./support/compiler-fixture-matching.mjs";
 
 const fixtureRoot = "tests/fixtures/compiler/fx-surface";
+const runnerPath = "tests/compiler-fixtures.test.mjs";
+const supportPath = "tests/support/compiler-fixture-matching.mjs";
+
+/** Copies the runner, its support module, and its data into a disposable root. */
+function copyRunnerFixture() {
+  const root = mkdtempSync(join(tmpdir(), "refex-runner-"));
+  cpSync(fixtureRoot, join(root, fixtureRoot), { recursive: true });
+  mkdirSync(join(root, "tests/support"), { recursive: true });
+  cpSync(supportPath, join(root, supportPath));
+  cpSync(runnerPath, join(root, runnerPath));
+  return root;
+}
+
+/** Runs the copied fixture runner and returns its status and output. */
+function runCopiedRunner(root) {
+  const result = Bun.spawnSync([process.execPath, "test", runnerPath], {
+    cwd: root,
+    timeout: 60_000,
+  });
+  return {
+    exitCode: result.exitCode,
+    output: `${result.stdout.toString()}${result.stderr.toString()}`,
+  };
+}
 
 /** Reads the committed inventory for the well-formedness control. */
 const committedMetadata = () =>
@@ -218,6 +253,40 @@ describe("requireMatchingFiles", () => {
         "cases/unlisted.res",
       ]),
     ).toThrow(/disagree/);
+  });
+});
+
+describe("fixture runner setup", () => {
+  test("fails before compiling when an unlisted fixture is present", () => {
+    const root = copyRunnerFixture();
+    try {
+      writeFileSync(
+        join(root, fixtureRoot, "cases/unlisted.res"),
+        "/** Unlisted. */\nlet x = 1\n",
+      );
+      const { exitCode, output } = runCopiedRunner(root);
+      expect(exitCode).not.toBe(0);
+      expect(output).toContain("cases.json and the cases directory disagree");
+      expect(output).not.toContain("case requirements-complete");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("fails before compiling when the inventory is malformed", () => {
+    const root = copyRunnerFixture();
+    try {
+      const metadataPath = join(root, fixtureRoot, "cases.json");
+      const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
+      delete metadata.cases[0].title;
+      writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
+      const { exitCode, output } = runCopiedRunner(root);
+      expect(exitCode).not.toBe(0);
+      expect(output).toContain("cases.json is malformed");
+      expect(output).not.toContain("case requirements-complete");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

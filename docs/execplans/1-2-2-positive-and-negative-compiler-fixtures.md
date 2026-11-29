@@ -148,6 +148,13 @@ diagnosis, not a weaker oracle or parallel compiler processes.
   suite is split into matching and inventory files (340 and 318 lines), the
   summaries say incomplete projection, and the size deviation is recorded as
   D8. The guide examples moved into `Main` so the split does not add a file.
+- [x] (2026-11-29) The refreshed pre-merge row still required a runner-level
+  setup test. `tests/compiler-fixture-inventory.test.mjs` now copies the runner
+  and its data into a disposable root and asserts that an unlisted fixture and
+  a malformed inventory both fail before any case test name appears. Removing
+  either module-load call makes the matching test fail
+  (`/tmp/refex-122-fba86778-logs/ablation-runner-{file,validation}-call.out`);
+  restored, the inventory suite passes 34 tests.
 - [x] (2026-11-29) Assessment-repair gates at `499f939`: the exclusive gate
   runner executed `make all` (exit 0 in 128 seconds; 262 tests, 0 failures;
   compiler-fixture suite 84.8 seconds; all seven sub-targets green) and
@@ -303,9 +310,10 @@ then added the following.
   an abnormal termination. A signal, a timeout, or a missing exit status fails
   with its status, signal, and complete output before any diagnostic is read.
 - The fail-closed wiring is itself tested: `evaluateCaseBuild` refuses a
-  signalled or status-less run whose output matches, and `requireValidCases`
-  throws for a malformed inventory before any case compiles. Removing either
-  guard breaks a named test.
+  signalled or status-less run whose output matches, `requireValidCases` throws
+  for a malformed inventory, and a disposable copy of the runner proves that a
+  malformed inventory or an unlisted fixture fails before any case test runs.
+  Removing any guard breaks a named test.
 - fast-check properties cover the build classifier over generated exit
   statuses and signals, and the one-line comparison over generated single- and
   double-line edits. They supplement the finite fixture matrix.
