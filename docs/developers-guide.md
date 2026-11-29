@@ -246,6 +246,11 @@ status 0 is a success, and a normal positive status is a rejection whose
 diagnostics must match exactly one expected error. A signal, a missing status,
 or any other abnormal termination fails with its status, signal, and complete
 output, because such a run may print text that resembles a rejection. The
+matcher suite proves that wiring directly: `evaluateCaseBuild` refuses a
+signalled or status-less run whose output matches, `requireValidCases` throws
+for a malformed inventory, and fast-check properties cover the build
+classification and the one-line comparison over generated inputs. Use
+fast-check directly, as `tests/documentation-contracts.test.mjs` does. The
 `requirements-*` cases cover complete, extra-field, missing-capability,
 conflicting-service, projected, and unresolved-`Fx` environments through the
 separately exported `Clock`, `Log`, `Workflow`, `ConflictingClock`, and

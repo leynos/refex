@@ -140,6 +140,14 @@ diagnosis, not a weaker oracle or parallel compiler processes.
   predicates and single-purpose validators; the delta then reported no issues
   and `cs check` reported the file health as 10.00. The matcher suite passed 44
   tests before and after the split.
+- [x] (2026-11-29) Hosted review of `2c8ca31` raised a pre-merge error that
+  the fail-closed wiring was untested and a warning that the new total
+  functions lacked generated-domain checks. `evaluateCaseBuild` and
+  `requireValidCases` now own the throws, and the matcher suite covers
+  signalled, status-less, malformed-inventory, classifier, and
+  one-line-comparison properties. Removing either guard makes its new test fail
+  (`/tmp/refex-122-fba86778-logs/ablation-{guard,setup-guard}-removed.out`);
+  restoring them passes 55 matcher tests.
 - [x] (2026-11-29) Replay onto the live target `d87461b` (main after PR #25).
   The target renamed ADRs under `docs/adrs/` and adopted the shared
   documentation style guide; the one conflict was the repository-layout table.
@@ -227,6 +235,13 @@ alone would accept any single error whose file, line, and fragments matched.
   or removing an object field changes the line count, and the one-line-control
   comparison requires equal line counts; a comment placeholder keeps the
   negative a true omission while differing from its control on exactly one line.
+- D7 (2026-11-29): accept the hosted review's request for generated-domain
+  properties over the pure harness functions. The plan's "no new property
+  tests" rule governs the compiler acceptance claims, which remain finite named
+  cases; the classifier and one-line comparison are small total functions, so
+  the properties supplement rather than replace the fixture matrix. The
+  fail-closed throws move into exported functions so the matcher suite can
+  prove that removing a guard breaks a test.
 
 ## Outcomes & retrospective
 
@@ -259,6 +274,13 @@ then added the following.
 - `classifyBuild` separates a normal success, a normal compiler rejection, and
   an abnormal termination. A signal, a timeout, or a missing exit status fails
   with its status, signal, and complete output before any diagnostic is read.
+- The fail-closed wiring is itself tested: `evaluateCaseBuild` refuses a
+  signalled or status-less run whose output matches, and `requireValidCases`
+  throws for a malformed inventory before any case compiles. Removing either
+  guard breaks a named test.
+- fast-check properties cover the build classifier over generated exit
+  statuses and signals, and the one-line comparison over generated single- and
+  double-line edits. They supplement the finite fixture matrix.
 
 The case matrix and its pinned evidence are recorded in "Surprises &
 discoveries". Feasibility, ablation, focused-suite, and gate logs are cited in

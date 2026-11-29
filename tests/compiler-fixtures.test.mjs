@@ -37,25 +37,21 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  classifyBuild,
   differsByOneLine,
+  evaluateCaseBuild,
   matchesExpectation,
   parseDiagnostics,
+  requireValidCases,
   scanForCasts,
-  validateCases,
 } from "./support/compiler-fixture-matching.mjs";
 
 const root = process.cwd();
 const fixtureRoot = join(root, "tests/fixtures/compiler/fx-surface");
 const baseDir = join(fixtureRoot, "base");
 const casesDir = join(fixtureRoot, "cases");
-const metadata = JSON.parse(
-  readFileSync(join(fixtureRoot, "cases.json"), "utf8"),
+const metadata = requireValidCases(
+  JSON.parse(readFileSync(join(fixtureRoot, "cases.json"), "utf8")),
 );
-const metadataProblems = validateCases(metadata);
-if (metadataProblems.length > 0) {
-  throw new Error(`cases.json is malformed:\n${metadataProblems.join("\n")}`);
-}
 const cases = metadata.cases;
 const started = performance.now();
 
@@ -170,33 +166,16 @@ function build() {
 }
 
 /**
- * Classifies a build result and throws with its status, signal, and complete
- * output when it ended abnormally.
+ * Throws when a build result is not a normal success, naming the fixture.
  *
- * A timed-out, signalled, or status-less run may print text that resembles the
- * expected diagnostic, so it fails here before any caller interprets it.
- */
-function requireNormalExit(result, label) {
-  const classification = classifyBuild(result);
-  if (classification.outcome !== "abnormal") return classification;
-  throw new Error(
-    `${label} ended abnormally (${classification.reason}, exit ` +
-      `${String(result.exitCode)}, signal ${String(result.signalCode)}):\n` +
-      result.output,
-  );
-}
-
-/**
- * Throws when a build result is not successful, naming the fixture.
- *
- * The combined output is included so a compiler failure is diagnosable from
- * the test log.
+ * `evaluateCaseBuild` throws with the status, signal, and complete output for
+ * an abnormal termination, so a timed-out or signalled run is never read as a
+ * build failure. The combined output is included so an ordinary compiler
+ * failure is diagnosable from the test log.
  */
 function requireBuilt(result, label) {
-  const classification = requireNormalExit(result, label);
-  if (classification.outcome !== "ok") {
-    throw new Error(`${label} did not build:\n${result.output}`);
-  }
+  if (evaluateCaseBuild(result, null) === "accepted") return;
+  throw new Error(`${label} did not build:\n${result.output}`);
 }
 
 let manifest = [];
@@ -260,10 +239,15 @@ describe("compiler fixtures", () => {
       try {
         writeFileSync(target, source);
         const result = build();
-        const classification = requireNormalExit(result, `case ${entry.id}`);
+        const evaluation = evaluateCaseBuild(result, entry.expect);
         if (entry.id === "wrong-reason-control") {
-          if (classification.outcome === "ok") {
+          if (evaluation === "accepted") {
             throw new Error("the wrong-reason control compiled");
+          }
+          if (evaluation === "rejected") {
+            throw new Error(
+              "the wrong-reason control satisfied the expectation",
+            );
           }
           const diagnostics = parseDiagnostics(result.output);
           // The control must fail because of its syntax, not some other way
@@ -278,12 +262,10 @@ describe("compiler fixtures", () => {
           return;
         }
         if (entry.kind === "reject") {
-          if (classification.outcome === "ok") {
+          if (evaluation === "accepted") {
             throw new Error(`expected ${entry.id} to fail`);
           }
-          if (
-            !matchesExpectation(parseDiagnostics(result.output), entry.expect)
-          ) {
+          if (evaluation !== "rejected") {
             throw new Error(
               `unexpected diagnostics for ${entry.id}:\n${result.output}`,
             );

@@ -7,15 +7,24 @@ error blocks must each reject; a seeded `Obj.magic`, a bare `:>`, and the
 `fx-add-requirement` source without its exemption must each be flagged. The
 captured diagnostics use the real ReScript 12.3.1 text shapes, including ANSI
 colour, so the parser is exercised on what the compiler actually prints.
+
+The suite also proves the fail-closed wiring rather than only its parts: a
+signalled or status-less build whose output matches still cannot satisfy a
+rejection, a malformed inventory throws before setup, and fast-check
+properties cover the build classification and the one-line comparison over
+generated inputs.
 */
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import fc from "fast-check";
 import {
   classifyBuild,
   differsByOneLine,
+  evaluateCaseBuild,
   matchesExpectation,
   parseDiagnostics,
+  requireValidCases,
   scanForCasts,
   validateCases,
 } from "./support/compiler-fixture-matching.mjs";
@@ -450,6 +459,136 @@ describe("classifyBuild", () => {
   test("classifies a missing exit status as abnormal", () => {
     expect(classifyBuild({ exitCode: null, signalCode: null }).outcome).toBe(
       "abnormal",
+    );
+  });
+});
+
+describe("requireValidCases", () => {
+  test("returns a well-formed inventory", () => {
+    const metadata = controlledPair();
+    expect(requireValidCases(metadata)).toBe(metadata);
+  });
+
+  test("throws before any case compiles for a malformed inventory", () => {
+    expect(() => requireValidCases({ cases: [] })).toThrow(
+      /cases\.json is malformed/,
+    );
+  });
+});
+
+describe("evaluateCaseBuild", () => {
+  const failed = (output) => ({ exitCode: 1, signalCode: null, output });
+
+  test("accepts a normal successful build", () => {
+    expect(
+      evaluateCaseBuild({ exitCode: 0, signalCode: null, output: "" }, null),
+    ).toBe("accepted");
+  });
+
+  test("accepts a normal failure that matches the expectation", () => {
+    expect(evaluateCaseBuild(failed(errorBlock), errorExpectation)).toBe(
+      "rejected",
+    );
+  });
+
+  test("reports a normal failure that does not match", () => {
+    expect(
+      evaluateCaseBuild(failed(errorBlock), {
+        ...errorExpectation,
+        line: 3,
+      }),
+    ).toBe("unexpected");
+  });
+
+  test("treats a failure with no expectation as unexpected", () => {
+    expect(evaluateCaseBuild(failed(errorBlock), null)).toBe("unexpected");
+  });
+
+  test("refuses a signalled run whose output matches", () => {
+    expect(() =>
+      evaluateCaseBuild(
+        { exitCode: null, signalCode: "SIGKILL", output: errorBlock },
+        errorExpectation,
+      ),
+    ).toThrow(/SIGKILL/);
+  });
+
+  test("refuses a status-less run whose output matches", () => {
+    expect(() =>
+      evaluateCaseBuild(
+        { exitCode: null, signalCode: null, output: errorBlock },
+        errorExpectation,
+      ),
+    ).toThrow(/ended abnormally/);
+  });
+});
+
+describe("classifyBuild properties", () => {
+  const EXIT_CODE = fc.oneof(
+    fc.integer(),
+    fc.constantFrom(null, undefined, 0.5, Number.NaN, "0"),
+  );
+  const SIGNAL_CODE = fc.oneof(
+    fc.constantFrom(null, undefined),
+    fc.constantFrom("SIGKILL", "SIGTERM", "SIGINT"),
+  );
+
+  test("partitions every generated build result", () => {
+    fc.assert(
+      fc.property(EXIT_CODE, SIGNAL_CODE, (exitCode, signalCode) => {
+        const { outcome } = classifyBuild({ exitCode, signalCode });
+        if (signalCode !== null && signalCode !== undefined) {
+          return outcome === "abnormal";
+        }
+        if (!Number.isInteger(exitCode)) return outcome === "abnormal";
+        if (exitCode === 0) return outcome === "ok";
+        if (exitCode > 0) return outcome === "failed";
+        return outcome === "abnormal";
+      }),
+    );
+  });
+});
+
+describe("differsByOneLine properties", () => {
+  const SOURCE_LINE = fc
+    .string({ maxLength: 12 })
+    .map((line) => line.replaceAll("\n", ""));
+
+  test("detects exactly one edited line", () => {
+    fc.assert(
+      fc.property(
+        fc.array(SOURCE_LINE, { minLength: 1, maxLength: 6 }),
+        fc.nat(),
+        (lines, position) => {
+          const index = position % lines.length;
+          const changed = lines.map((line, at) =>
+            at === index ? `${line}x` : line,
+          );
+          const left = `${lines.join("\n")}\n`;
+          const right = `${changed.join("\n")}\n`;
+          return differsByOneLine(left, right) && !differsByOneLine(left, left);
+        },
+      ),
+    );
+  });
+
+  test("rejects two edited lines", () => {
+    fc.assert(
+      fc.property(
+        fc.array(SOURCE_LINE, { minLength: 2, maxLength: 6 }),
+        fc.nat(),
+        (lines, position) => {
+          const first = position % lines.length;
+          const second = (first + 1) % lines.length;
+          const changed = lines.map((line, at) =>
+            at === first || at === second ? `${line}x` : line,
+          );
+          return !differsByOneLine(
+            `${lines.join("\n")}\n`,
+            `${changed.join("\n")}\n`,
+          );
+        },
+      ),
     );
   });
 });

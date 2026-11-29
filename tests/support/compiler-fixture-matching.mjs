@@ -4,8 +4,9 @@
 Owns the translation of ReScript 12.3.1 build output into diagnostics, the
 exact match a negative fixture must satisfy, the syntactic cast scan for
 accepted sources, the one-line-control comparison, the inventory validation
-that must pass before any case is compiled, and the classification of a build
-result before its diagnostics are read. Permitted callers are exactly
+that must pass before any case is compiled, the evaluation of one case build
+against its recorded expectation, and the classification of a build result
+before its diagnostics are read. Permitted callers are exactly
 `tests/compiler-fixtures.test.mjs` and
 `tests/compiler-fixture-matching.test.mjs`. This is not a generic test
 framework: it registers no plugin, discovers no files, and runs no build. See
@@ -313,6 +314,46 @@ export function validateCases(metadata) {
   }
   validateControls(cases, problems);
   return problems;
+}
+
+/**
+ * Returns a well-formed inventory and throws for a malformed one.
+ *
+ * The runner calls this at module load, so a malformed inventory fails setup
+ * before any case compiles or reports success. Keeping the throw here, rather
+ * than at the call site, lets the matcher suite prove that the fail-closed
+ * wiring itself works.
+ */
+export function requireValidCases(metadata) {
+  const problems = validateCases(metadata);
+  if (problems.length === 0) return metadata;
+  throw new Error(`cases.json is malformed:\n${problems.join("\n")}`);
+}
+
+/**
+ * Evaluates one case build against its recorded expectation.
+ *
+ * Returns `accepted` for a normal successful build, `rejected` for a normal
+ * failure whose output matches `expect`, and `unexpected` for a normal failure
+ * that does not match, or for any failure when no expectation applies. Throws
+ * for an abnormal termination: a signalled, timed-out, or status-less run may
+ * print text that resembles the expected diagnostic and must never satisfy a
+ * rejection. The runner reports this throw with the status, signal, and
+ * complete output.
+ */
+export function evaluateCaseBuild(result, expect) {
+  const classification = classifyBuild(result);
+  if (classification.outcome === "abnormal") {
+    throw new Error(
+      `build ended abnormally (${classification.reason}, exit ` +
+        `${String(result.exitCode)}, signal ${String(result.signalCode)}):\n` +
+        result.output,
+    );
+  }
+  if (classification.outcome === "ok") return "accepted";
+  if (expect === undefined || expect === null) return "unexpected";
+  const diagnostics = parseDiagnostics(result.output);
+  return matchesExpectation(diagnostics, expect) ? "rejected" : "unexpected";
 }
 
 /**
