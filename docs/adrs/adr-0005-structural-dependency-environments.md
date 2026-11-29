@@ -129,9 +129,36 @@ function exports, and separate `.res`/`.resi` modules:
 4. An open-row requirement rejects an environment with an extra field.
 5. An unresolved requirement reaches a runner.
 
-The planning probes `R1` to `R8` and `v1` to `v2b` make each falsifier
-observable now; they are scratch evidence, not the fixtures 1.2.2 must commit.
-E6 (task 3.2.1) tests the snapshot-versus-live service contract at runtime.
+### Evidence from task 1.2.2
+
+The committed fixtures under `tests/fixtures/compiler/fx-surface/` observe
+falsifiers 1 to 4 with the pinned compiler, separately compiled `.res`/`.resi`
+service modules, and function exports. Each rejection is one diagnostic at a
+named site, and every ordinary negative has an accept-kind control that differs
+on exactly one line.
+
+1. `requirements-complete` and `requirements-extra` provide the union row to
+   the composed `Workflow.diagnosed` without an annotation-level cast, and
+   `requirements-projected` composes through `contramapEnvironment`.
+2. `requirements-missing-clock` and `requirements-missing-log` each fail at
+   the `provide` argument with
+   `The first object is expected to have a field "clock" of type
+   Clock.service, but it does not.`
+   and the corresponding `"log"` message.
+3. `requirements-conflicting-clock` fails at the composition expression with
+   `Types for field "clock" are incompatible:` and names
+   `ConflictingClock.service` against `Clock.service`.
+4. `requirements-extra` supplies an unrelated `"extra"` capability to an open
+   row and compiles.
+
+Falsifier 5 remains OPEN. `requirements-unresolved` shows that an unresolved
+`Fx` cannot pass an `IO`-only input, but no runtime entry exists until task
+1.3.1. A requirement-free `Fx` fails that boundary too, so the case does not by
+itself prove requirement retention.
+
+The planning probes `R1` to `R8` and `v1` to `v2b` remain scratch evidence for
+the shape of the representation, not the committed fixtures. E6 (task 3.2.1)
+tests the snapshot-versus-live service contract at runtime.
 
 ## Consequences
 

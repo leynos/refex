@@ -194,6 +194,14 @@ interfaces. E1 covers independent services, extra fields, and conflicts. Use
 explicit projections and named environments if inference fails. Never erase
 requirements or invent an arbitrary combined type.
 
+Roadmap task 1.2.2 commits the structural requirement cases beside the opaque
+surface. Complete and extra-field environments compile through separately
+exported services; a missing capability fails at `provide`; conflicting service
+types fail at the composition expression; an incomplete projection fails at the
+projection; and an unresolved `Fx` cannot pass an `IO`-only input. These
+results are compile-time only and do not establish runtime ownership or
+observation timing.
+
 Partial provision is a typed environment-building function, not generic field
 subtraction. Lexical overrides affect open operations and their children; they
 do not rebuild a bound service that captured different inputs.

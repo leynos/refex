@@ -1,7 +1,7 @@
 # Prove structural requirements across compiler interfaces
 
-Status: APPROVED — implementation authorized on 29 November 2026 via the
-`/goal` directive. The planning candidate was published as draft PR #19.
+Status: COMPLETE — implemented and gated on 29 November 2026; delivered through
+PR #19.
 
 This ExecPlan is a living document for roadmap task **1.2.2**. Keep its
 constraints, tolerances, risks, progress, discoveries, decisions, outcomes,
@@ -119,8 +119,28 @@ diagnosis, not a weaker oracle or parallel compiler processes.
   syntax fault, a missing dependency, a wrong key, a wrong site, and an absent
   fragment each fail to satisfy the missing-clock expectation. Raw build logs
   are `/tmp/refex-122-scratch-{syntax,missing-dependency,missing-clock}.out`.
-- [ ] EP-M1: establish structural cases and strengthen their failure oracle.
-- [ ] EP-M2: reconcile consumer guidance and record completion evidence.
+- [x] (2026-11-29) EP-M1: establish structural cases and strengthen their
+  failure oracle. Committed as `8a1f695` after the rebase onto the current
+  target; the pre-rebase commit was `069e1e1`.
+- [x] (2026-11-29) EP-M1 gates: the exclusive gate runner executed `make all`
+  and `make coverage` sequentially with pinned Bun 1.4.2 and a scrubbed
+  environment. `make all` exited 0 in 136 seconds; all sub-targets passed,
+  including 230 tests with 0 failures and the compiler-fixture suite wall clock
+  at 102.7 seconds. `make coverage` exited 0 with 72 tests and 100 per cent
+  function and line coverage on both production modules. Logs:
+  `/tmp/all-refex-1-2-2-positive-and-negative-compiler-fixtures-20261129b.out`
+  and
+  `/tmp/coverage-refex-1-2-2-positive-and-negative-compiler-fixtures-20261129b.out`.
+  No tracked file changed during the run.
+- [x] (2026-11-29) EP-M2: reconcile the user guide, design, ADR 005, context
+  baseline, contents, developer guide, repository layout, changelog, and
+  roadmap; compile the user-guide examples as the `GuideSnippets` base module.
+- [x] (2026-11-29) Replay onto the live target `d87461b` (main after PR #25).
+  The target renamed ADRs under `docs/adrs/` and adopted the shared
+  documentation style guide; the one conflict was the repository-layout table.
+  Resolution kept the target's restyled table, replaced only the
+  compiler-fixture support row, and updated this plan's ADR links to the new
+  names. The delivered head is recorded in PR #19.
 
 ## Surprises & discoveries
 
@@ -165,6 +185,18 @@ the capability. The unresolved pair differs only in the `let pipeline = ...`
 line that applies `Refex.Fx.provide`. All pairs are formatter-stable under the
 pinned `rescript format`.
 
+Host contention, not fixture design, explains the first focused-suite wall
+clock of 174.8 seconds against the 120-second advisory budget: load average was
+about 24 on 24 cores because other agents' Rust builds were running. The same
+suite later took 102.7 seconds inside `make all` while the host was still busy,
+and 19.2 seconds for 16 builds during planning. No oracle was weakened and no
+compiler processes were parallelized.
+
+`Bun.spawnSync` reports a timed-out or signalled child with a signal and no
+exit status. Classifying that shape before reading output is what keeps an
+infrastructure failure from satisfying a negative expectation; the matcher
+alone would accept any single error whose file, line, and fragments matched.
+
 ## Decision log
 
 - D1 (2026-11-09): extend `fx-surface/cases.json` and its existing runner.
@@ -193,18 +225,45 @@ pinned `rescript format`.
 
 ## Outcomes & retrospective
 
-The six expert lenses reviewed the draft. Revisions replace a nonexistent
-`IO.map` example with `IO.flatMap`, distinguish composition from execution,
-keep incomplete projections in the consumer, tighten control metadata, and
-retain separate failure logs with fail-fast commands. No implementation
-milestone or new compiler case has been executed. The completed 1.2.1 task
-supplies infrastructure and candidate interfaces, not evidence that the new
-1.2.2 cases have passed.
+Implementation completed on 29 November 2026. The six expert lenses reviewed
+the planning draft and replaced a nonexistent `IO.map` example with
+`IO.flatMap`, distinguished composition from execution, kept incomplete
+projections in the consumer, and tightened control metadata. Implementation
+then added the following.
 
-Before completion, reconcile discoveries against every conformance document.
-Update design/ADR evidence where warranted; do not promote all of E1, ADR 006,
-or phase 1 from this requirements-only result. Record commands, case outcomes,
-negative-control outcomes, limitations, and the final commit identity.
+- `ConflictingClock.res/.resi` publishes a genuinely incompatible service
+  (`{tick: unit => int}`) at the `"clock"` key while keeping its accessor's
+  result and error types compatible with `Clock.now`. Both modules compile
+  independently.
+- `StructuralProjection.res/.resi` defines the named `application` record
+  (real `Clock.service`, `Log.service`, and an unrelated `revision`) and exports
+  `run`, which projects it onto the workflow requirement through
+  `Fx.contramapEnvironment`.
+- Thirteen `requirements-*` cases cover complete, extra-field,
+  missing-capability, conflicting-service, projected, and unresolved
+  environments. Every case has a Given/When/Then title in `cases.json`; every
+  ordinary negative names an accept-kind control that differs on exactly one
+  line.
+- `validateCases` rejects an empty list, a duplicate identifier or file, an
+  unsupported kind, a missing title, a malformed expectation or exemption, a
+  missing control, or a control that is not accept-kind. The runner calls it at
+  module load, so malformed metadata fails setup before any case reports
+  success.
+- `classifyBuild` separates a normal success, a normal compiler rejection, and
+  an abnormal termination. A signal, a timeout, or a missing exit status fails
+  with its status, signal, and complete output before any diagnostic is read.
+
+The case matrix and its pinned evidence are recorded in "Surprises &
+discoveries". Feasibility, ablation, focused-suite, and gate logs are cited in
+Progress. The roadmap task and its child checkbox are complete; task 1.2.3 and
+phase 1 remain incomplete.
+
+Limitations: the evidence is compile-time only. No runtime entry point exists
+until task 1.3.1, so ADR 005 falsifier 5 stays OPEN and
+`requirements-unresolved` checks a type boundary rather than execution.
+`make coverage` excludes these fixtures by design because it measures generated
+JavaScript. The suites pin ReScript 12.3.1 diagnostic wording; another compiler
+version must recapture it.
 
 ## Context and orientation
 
@@ -253,14 +312,16 @@ mean the files at that commit; record any changed premise before execution.
 - [Context](../context.md), §§1, 7, and 8, separates evidence statuses and
   records sources C6/C16/C17/C20 and the Lody learning crosswalk. Prior-art
   results do not become refex conformance evidence.
-- [ADR 002](../adr-002-portable-core-and-bun-boundary.md) and
-  [ADR 003](../adr-003-formatting-and-analysis-policy.md) preserve portability,
-  development bindings, official formatting, strict warnings, and editor-only
-  analysis limits. ADR 001 preserves exact versions and generated output.
-- [ADR 005](../adr-005-structural-dependency-environments.md) defines open
+- [ADR 002](../adrs/adr-0002-portable-core-and-bun-boundary.md) and
+  [ADR 003](../adrs/adr-0003-formatting-and-analysis-policy.md) preserve
+  portability, development bindings, official formatting, strict warnings, and
+  editor-only analysis limits. ADR 001 preserves exact versions and generated
+  output.
+- [ADR 005](../adrs/adr-0005-structural-dependency-environments.md) defines open
   function exports, key ownership, diagnostic sites, and five falsifiers.
-  [ADR 008](../adr-008-first-semantic-modules-and-module-visibility.md) fixes
-  the public modules and treats `public` as a declaration, not enforcement.
+  [ADR 008](../adrs/adr-0008-first-semantic-modules-and-module-visibility.md)
+  fixes the public modules and treats `public` as a declaration, not
+  enforcement.
 - [User guide](../users-guide.md), [developer guide](../developers-guide.md),
   and [repository layout](../repository-layout.md) define current behaviour,
   fixture ownership, package checks, and contribution commands.
@@ -637,3 +698,9 @@ Final publication requires rechecking the candidate after this evidence update.
 
 - 2026-11-09: record completed planning validation and exact log locations.
   No implementation milestone is discharged by the baseline test results.
+
+- 2026-11-29: implement the structural matrix, inventory validation, and
+  build-result classification; record feasibility and ablation evidence;
+  reconcile the user guide, design, ADR 005, context baseline, contents,
+  developer guide, repository layout, changelog, and roadmap; mark the plan
+  COMPLETE after the full gate run.

@@ -153,6 +153,94 @@ generated module, where `Fx.t` is an ordinary function from environment to an
 **no runner**: `Fx.provide` produces an `IO.t`, and nothing in the package
 evaluates it. Task 1.3.1 adds the runtime entry point.
 
+### Structural requirements
+
+Services compose through open object rows. Each service owns one key, and every
+export whose type contains a requirement row is a function, so the compiler can
+generalize the row across `.resi` interfaces. These interface excerpts are
+compiled by the fixture suite:
+
+```rescript
+// Clock.resi
+type service = {now: unit => int}
+let now: unit => Refex.Fx.t<int, 'e, {.."clock": service}>
+
+// Log.resi
+type service = {write: string => unit}
+let write: string => Refex.Fx.t<unit, 'e, {.."log": service}>
+
+// Workflow.resi
+let diagnosed: unit => Refex.Fx.t<
+  int,
+  AppError.t,
+  {.."clock": Clock.service, "log": Log.service},
+>
+```
+
+A consumer supplies both capabilities as a plain object. An unrelated extra
+field is accepted because the requirement is an open row:
+
+```rescript
+let exact: Refex.IO.t<int, AppError.t> =
+  Workflow.diagnosed()->Refex.Fx.provide({
+    "clock": {Clock.now: () => 42},
+    "log": {Log.write: _ => ()},
+  })
+
+let wider: Refex.IO.t<int, AppError.t> = Workflow.diagnosed()->Refex.Fx.provide({
+  "clock": {Clock.now: () => 42},
+  "log": {Log.write: _ => ()},
+  "region": "eu-west",
+})
+```
+
+Each rejection names the intended mismatch:
+
+- omitting `"clock"` fails at the `Fx.provide` argument with
+  `The first object is expected to have a field "clock" of type
+  Clock.service, but it does not.`;
+- giving `"clock"` an incompatible service type fails at the composition
+  expression with `Types for field "clock" are incompatible:`;
+- passing an unresolved `Refex.Fx.t` where a `Refex.IO.t` is expected fails
+  with an `Fx` versus `IO` type mismatch;
+- omitting a field from a projection fails at the projection function, not
+  later at `Fx.provide`.
+
+Named application state uses explicit projection. This is the compiled base
+module:
+
+```rescript
+type application = {
+  clock: Clock.service,
+  log: Log.service,
+  revision: int,
+}
+
+let run = () =>
+  Workflow.diagnosed()->Refex.Fx.contramapEnvironment((state: application) =>
+    {
+      "clock": state.clock,
+      "log": state.log,
+    }
+  )
+```
+
+A consumer then provides the larger state:
+
+```rescript
+let projected: Refex.IO.t<int, AppError.t> =
+  StructuralProjection.run()->Refex.Fx.provide({
+    clock: {Clock.now: () => 42},
+    log: {Log.write: _ => ()},
+    revision: 1,
+  })
+```
+
+These calls are compiled as `base/GuideSnippets.res` and
+`base/StructuralProjection.res` in the compiler-fixture suite, and the named
+rejections are recorded cases in the same suite. The evidence is compile-time
+only: none of these examples runs a description.
+
 ## Generated output
 
 Production output under `src/`, including `src/IO.res.mjs` and

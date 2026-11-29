@@ -215,10 +215,11 @@ left four constructors below the 30 per cent presence threshold.
 `tests/compiler-fixtures.test.mjs` builds a temporary consumer that installs
 exactly the package's `files` allowlist into `node_modules/refex/`, symlinks
 the pinned toolchain, and compiles `tests/fixtures/compiler/fx-surface/base/`.
-The base's eleven modules exercise multi-module accumulation, projection,
+The base's twelve modules exercise multi-module accumulation, projection,
 injection, and opacity. `ConflictingClock` publishes a deliberately
 incompatible service at the `"clock"` key, and `StructuralProjection` projects
-a named application-state record onto the workflow's capability object. The
+a named application-state record onto the workflow's capability object.
+`GuideSnippets` compiles the consumer examples shown in the user guide. The
 fixture project lives under `os.tmpdir()` and `afterAll` removes it; it is
 never packaged. `tests/support/compiler-fixture-matching.mjs` holds the
 matcher, the cast scan, the one-line comparison, the inventory validation, and
