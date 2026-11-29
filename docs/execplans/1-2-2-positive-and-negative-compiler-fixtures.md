@@ -148,6 +148,15 @@ diagnosis, not a weaker oracle or parallel compiler processes.
   suite is split into matching and inventory files (340 and 318 lines), the
   summaries say incomplete projection, and the size deviation is recorded as
   D8. The guide examples moved into `Main` so the split does not add a file.
+- [x] (2026-11-29) Assessment-repair gates at `499f939`: the exclusive gate
+  runner executed `make all` (exit 0 in 128 seconds; 262 tests, 0 failures;
+  compiler-fixture suite 84.8 seconds; all seven sub-targets green) and
+  `make coverage` (exit 0; 72 tests; 100 per cent function and line coverage on
+  both production modules). Hosted CI `verify` passed for `499f939`. Logs:
+  `/tmp/all-assessment-refex-1-2-2-positive-and-negative-compiler-fixtures-20261129.out`
+  and
+  `/tmp/coverage-assessment-refex-1-2-2-positive-and-negative-compiler-fixtures-20261129.out`.
+  These supersede the earlier 230-test gate record.
 - [x] (2026-11-29) Hosted review of `2c8ca31` raised a pre-merge error that
   the fail-closed wiring was untested and a warning that the new total
   functions lacked generated-domain checks. `evaluateCaseBuild` and
