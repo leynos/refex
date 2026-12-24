@@ -106,6 +106,18 @@ describe("workflow security contracts", () => {
         ).run = "bun install";
       },
     ],
+    [
+      "a reporter that runs commands",
+      (workflow) => {
+        workflow.jobs["report-failure"].steps.push({ run: "make audit" });
+      },
+    ],
+    [
+      "a reporter with a wider token",
+      (workflow) => {
+        workflow.jobs["report-failure"].permissions.contents = "write";
+      },
+    ],
   ])("audit workflow rejects %s", (_, mutate) => {
     const workflow = structuredClone(workflows[1][1]);
     mutate(workflow);
