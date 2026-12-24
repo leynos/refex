@@ -115,6 +115,21 @@ export function markdownPolicyContract(rules, ignorePatterns) {
 }
 
 /**
+ * Asserts that the scheduled-failure reporter can only open issues.
+ *
+ * It holds the one write token an unprivileged workflow may have, so it runs a
+ * single reviewed action and never repository code.
+ */
+function reporterContract(job) {
+  assert.deepEqual(job.permissions, { issues: "write" });
+  assert.equal(job.steps.length, 1, "the reporter runs one action only");
+  assert.match(
+    job.steps[0].uses,
+    /^leynos\/shared-actions\/\.github\/actions\/report-scheduled-failure@[a-f0-9]{40}$/,
+  );
+}
+
+/**
  * Asserts one workflow's security boundaries, pins, and required commands.
  *
  * Applies the unprivileged or privileged rules by trigger, then adds the
@@ -126,11 +141,12 @@ export function workflowContract(name, workflow, bunVersion) {
   if (!privileged) assert.deepEqual(workflow.permissions, { contents: "read" });
   else assert.deepEqual(workflow.permissions, {});
   assert.ok(workflow.concurrency?.group, `${name}: bounded overlapping runs`);
-  for (const job of Object.values(workflow.jobs)) {
+  for (const [id, job] of Object.entries(workflow.jobs)) {
     if (job.uses) assert.match(job.uses, /@[a-f0-9]{40}$/);
     if (job.steps) {
       assert.ok(job["timeout-minutes"] > 0 && job["timeout-minutes"] <= 15);
-      if (!privileged && job.permissions)
+      if (id === "report-failure") reporterContract(job);
+      else if (!privileged && job.permissions)
         assert.deepEqual(job.permissions, { contents: "read" });
       for (const step of job.steps) {
         if (step.uses) assert.match(step.uses, /@[a-f0-9]{40}$/);
