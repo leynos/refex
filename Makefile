@@ -29,7 +29,7 @@ RES_FILES = src/*.res src/*.resi tests/*.res \
 	tests/fixtures/compiler/fx-surface/base/*.resi \
 	tests/fixtures/compiler/fx-surface/cases/*.res
 
-.PHONY: help install build watch clean fmt check-fmt check-generated typecheck lint \
+.PHONY: help install build watch clean fmt check-fmt check-generated typecheck lint yamllint actionlint \
 	test coverage markdownlint spelling docs-check package-check audit all
 
 help: ## List contributor entrypoints
@@ -66,7 +66,7 @@ check-generated: ## Build and reject missing, untracked or stale production Java
 typecheck: ## Compile every source with project warnings treated as errors
 	$(RESCRIPT) build
 
-lint: ## Enforce compiler and authored support-file static checks
+lint: yamllint actionlint ## Enforce compiler and authored support-file static checks
 	+$(MAKE) typecheck
 	$(BIOME) lint .
 
@@ -121,3 +121,15 @@ all: ## Execute commit gates sequentially even under make -j
 	+$(MAKE) docs-check
 	+$(MAKE) spelling
 	+$(MAKE) package-check
+
+YAMLLINT ?= yamllint
+ACTIONLINT ?= actionlint
+
+# yamllint reads `.yamllint.yml`, which extends `.yamllint-estate.yml`, and
+# resolves that path against the working directory, so it runs from the root.
+yamllint: ## Lint every tracked YAML file strictly
+	git ls-files --cached -- '*.yml' '*.yaml' >/dev/null
+	git ls-files -z '*.yml' '*.yaml' | xargs -0 -r $(YAMLLINT) --strict --
+
+actionlint: ## Lint the GitHub Actions workflows, including their shell scripts
+	$(ACTIONLINT)
