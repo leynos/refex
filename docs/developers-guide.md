@@ -285,6 +285,10 @@ make docs-check
 make spelling
 ```
 
+`make lint` also runs `yamllint --strict` over every tracked YAML file and
+`actionlint` over the workflows; put yamllint 1.38.0, actionlint and ShellCheck
+on `PATH`.
+
 The official formatter owns all `.res` and `.resi` layout. Explicit paths
 include dev tests in both formatting commands. `make fmt` also formats authored
 support files and Markdown; `make check-fmt` does not write them. Compiler
